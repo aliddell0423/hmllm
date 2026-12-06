@@ -10,6 +10,31 @@ def gradient_descent(
 ) -> FloatArray:
     return parameter - learning_rate * gradient
 
+def global_grad_norm(
+    parameters: list[Tensor],
+) -> float:
+    return np.sqrt(sum(np.sum(p.grad ** 2) for p in parameters))
+
+
+def clip_grad_norm(
+    parameters: list[Tensor],
+    max_norm: float = 1.0,
+    epsilon: float = 1e-6,
+) -> float:
+    norm = global_grad_norm(parameters)
+    if norm > max_norm:
+        for param in parameters:
+            param.grad *= max_norm / (norm + epsilon)
+    return norm
+
+
+def clip_grad_value(
+    parameters: list[Tensor],
+    clip_value: float,
+) -> None:
+    for param in parameters:
+        np.clip(param.grad, -clip_value, clip_value, out=param.grad)
+
 
 class Adam:
     def __init__(
@@ -60,3 +85,4 @@ class AdamW(Adam):
         for param in self.parameters:
             param.data -= self.learning_rate * self.weight_decay * param.data
         super().step()
+

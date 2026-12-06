@@ -3,6 +3,7 @@ from typing import Callable
 
 from backward import unbroadcast, relu_backward, sigmoid_backward, gelu_backward, softmax_backward
 from primitives import batched_matrix_multiply, relu, sigmoid, gelu, softmax
+from losses import cross_entropy, cross_entropy_backward
 
 import numpy as np
 from numpy.typing import NDArray
@@ -198,4 +199,65 @@ class Tensor:
             self.grad += np.swapaxes(out.grad, dim0, dim1)
 
         out._backward = _backward
+        return out
+    
+    def cross_entropy(self, targets: NDArray[np.int64]) -> Tensor:
+        out = Tensor(cross_entropy(self.data, targets), (self,), 'cross_entropy')
+        def _backward():
+            self.grad += cross_entropy_backward(self.data, targets, out.grad)
+        out._backward = _backward
+        return out
+
+    def layer_norm(
+        self,
+        gamma: Tensor,
+        beta: Tensor,
+        epsilon: float = 1e-5,
+    ) -> Tensor:
+
+        out = Tensor(
+            layer_norm(self.data, gamma.data, beta.data, epsilon),
+            (self, gamma, beta),
+            "layer_norm"
+        )
+
+        def _backward():
+            dx, dgamma, dbeta = layer_norm_backward(
+                self.data, gamma.data, out.grad, epsilon
+            )
+
+            self.grad += dx
+            gamma.grad += dgamma
+            beta.grad += dbeta
+
+        out._backward = _backward
+
+        return out
+    
+    def reshape(self, *shape: int) -> Tensor:
+        out = Tensor(
+            self.data.reshape(*shape),
+            (self,),
+            'reshape'
+        )
+
+        def _backward():
+            self.grad += out.grad.reshape(self.data.shape)
+
+        out._backward = _backward
+
+        return out
+    
+    def permute(self, *axes: int) -> Tensor:
+        out = Tensor(
+            np.transpose(self.data, axes),
+            (self,),
+            'permute'
+        )
+
+        def _backward():
+            self.grad += np.transpose(out.grad, np.argsort(axes))
+
+        out._backward = _backward
+
         return out

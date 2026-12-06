@@ -75,8 +75,32 @@ def linear(
     else:
         return batched_matrix_multiply(x, transpose(weight)) + bias
 
-def cross_entropy(
-    logits: FloatArray,
-    targets: NDArray[np.int64],
+def layer_norm(
+    x: FloatArray,
+    gamma: FloatArray,
+    beta: FloatArray,
+    epsilon: float = 1e-5,
 ) -> FloatArray:
-    return np.mean(-np.log(np.take_along_axis(softmax(logits), targets[..., None], axis=-1)))
+    mean = np.mean(x, axis=-1, keepdims=True)
+    var = np.var(x, axis=-1, keepdims=True)
+    return gamma * (x - mean) / np.sqrt(var + epsilon) + beta
+
+def layer_norm_backward(
+    x: FloatArray,
+    gamma: FloatArray,
+    grad_output: FloatArray,
+    epsilon: float = 1e-5,
+) -> tuple[FloatArray, FloatArray, FloatArray]:
+    mean = np.mean(x, axis=-1, keepdims=True)
+    var = np.var(x, axis=-1, keepdims=True)
+    x_centered = x - mean
+    std = np.sqrt(var + epsilon)
+    x_normalized = x_centered / std
+    reduction_axes = tuple(range(x.ndim - 1))
+    dgamma = np.sum(grad_output * x_normalized, axis=reduction_axes)
+    dbeta = np.sum(grad_output, axis=reduction_axes)
+    dx_normalized = grad_output * gamma
+    dvar = np.sum(dx_normalized * x_centered * -0.5 * std**(-3), axis=-1, keepdims=True)
+    dmean = np.sum(-dx_normalized / std, axis=-1, keepdims=True) + dvar * np.mean(-2 * x_centered, axis=-1, keepdims=True)
+    dx = dx_normalized / std + dvar * 2 * x_centered / x.shape[-1] + dmean / x.shape[-1]
+    return dx, dgamma, dbeta

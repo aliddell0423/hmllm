@@ -1,6 +1,12 @@
 from tensor import Tensor
 import numpy as np
 
+from collections.abc import Callable
+from initializers import xavier_normal
+
+
+Initializer = Callable[[tuple[int, int]], np.ndarray]
+
 
 class Module:
     def parameters(self) -> list[Tensor]:
@@ -14,10 +20,10 @@ class Linear(Module):
         self,
         input_features: int,
         output_features: int,
+        initializer: Initializer = xavier_normal,
     ):
         self.weights = Tensor(
-            np.random.randn(output_features, input_features) 
-            * np.sqrt(2.0 / input_features)
+            initializer((output_features, input_features))
         )
         self.bias = Tensor(np.zeros(output_features))
 
@@ -63,3 +69,19 @@ class GELU(Module):
     
     def parameters(self) -> list[Tensor]:
         return []
+
+class LayerNorm(Module):
+    def __init__(
+        self,
+        normalized_shape: int,
+        epsilon: float = 1e-5,
+    ):
+        self.gamma = Tensor(np.ones(normalized_shape))
+        self.beta = Tensor(np.zeros(normalized_shape))
+        self.epsilon = epsilon
+
+    def __call__(self, x: Tensor) -> Tensor:
+        return x.layer_norm(self.gamma, self.beta, self.epsilon)
+
+    def parameters(self) -> list[Tensor]:
+        return [self.gamma, self.beta]
