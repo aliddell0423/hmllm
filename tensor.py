@@ -261,3 +261,69 @@ class Tensor:
         out._backward = _backward
 
         return out
+
+    def unsqueeze(self, axis: int) -> Tensor:
+        return self.reshape(*np.expand_dims(self.data, axis).shape)
+
+
+    def squeeze(
+        self,
+        axis: int | tuple[int, ...] | None = None,
+    ) -> Tensor:
+        return self.reshape(*np.squeeze(self.data, axis).shape)
+    
+    def __getitem__(self, index) -> Tensor:
+        out = Tensor(
+            self.data[index],
+            (self,),
+            'getitem'
+        )
+
+        def _backward():
+            np.add.at(self.grad, index, out.grad)
+
+        out._backward = _backward
+
+        return out
+
+    def masked_fill(
+        self,
+        mask: NDArray[np.bool_],
+        value: float,
+    ) -> Tensor:
+        out = Tensor(
+            np.where(mask, value, self.data),
+            (self,),
+            'masked_fill'
+        )
+
+        def _backward():
+            self.grad += np.where(mask, 0, out.grad)
+
+        out._backward = _backward
+
+        return out
+
+    @staticmethod
+    def concat(
+        tensors: list[Tensor],
+        axis: int = 0,
+    ) -> Tensor:
+        out = Tensor(
+            np.concatenate([t.data for t in tensors], axis=axis),
+            tensors,
+            'concat'
+        )
+
+        def _backward():
+            split_sizes = [t.data.shape[axis] for t in tensors]
+            split_indices = np.cumsum(split_sizes)[:-1]
+
+            dx_list = np.split(out.grad, split_indices, axis=axis)
+
+            for t, dx in zip(tensors, dx_list):
+                t.grad += dx
+
+            out._backward = _backward
+
+        return out
