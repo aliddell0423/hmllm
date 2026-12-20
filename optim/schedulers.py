@@ -46,7 +46,7 @@ def cosine_decay(
     min_lr: float = 0.0,
 ) -> float:
     if step < total_steps:
-        return min_lr + (max_lr - min_lr) * (1 + np.cos(np.pi * step / total_steps)) / 2
+        return min_lr + (max_lr - min_lr) * (1 + math.cos(math.pi * step / total_steps)) / 2
     else:
         return min_lr
 
@@ -61,6 +61,6 @@ def warmup_cosine_decay(
     if step < warmup_steps:
         return max_lr * step / warmup_steps
     elif step < total_steps:
-        return min_lr + (max_lr - min_lr) * (1 + np.cos(np.pi * (step - warmup_steps) / (total_steps - warmup_steps))) / 2
+        return min_lr + (max_lr - min_lr) * (1 + math.cos(math.pi * (step - warmup_steps) / (total_steps - warmup_steps))) / 2
     else:
         return min_lr

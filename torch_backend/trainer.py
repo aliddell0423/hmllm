@@ -1,0 +1,96 @@
+import torch
+from torch import nn, Tensor
+from torch.nn import functional as F
+
+from torch_backend.gpt import GPT
+from training.trainer import TrainingConfig
+from data_tools.dataset import LanguageModelDataset, get_batch
+from optim.schedulers import warmup_cosine_decay
+
+
+class Trainer:
+    def __init__(
+        self,
+        model: GPT,
+        train_dataset: LanguageModelDataset,
+        val_dataset: LanguageModelDataset,
+        config: TrainingConfig,
+        device: torch.device | str | None = None,
+    ) -> None:
+        self.model = model
+        self.train_dataset = train_dataset
+        self.val_dataset = val_dataset
+        self.config = config
+        self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+        self.model.to(self.device)
+        self.optimizer = torch.optim.AdamW(
+            self.model.parameters(),
+            lr=config.learning_rate,
+            weight_decay=config.weight_decay,
+        )
+
+    def prepare_batch(
+        self,
+        dataset: LanguageModelDataset,
+    ) -> tuple[Tensor, Tensor]:
+        inputs, targets = get_batch(dataset, self.config.batch_size)
+        input_ids = torch.as_tensor(inputs, dtype=torch.long, device=self.device)
+        target_ids = torch.as_tensor(targets, dtype=torch.long, device=self.device)
+        return input_ids, target_ids
+
+    def train_step(self, step: int) -> float:
+        self.model.train()
+        lr = warmup_cosine_decay(
+            step,
+            warmup_steps=self.config.warmup_steps,
+            total_steps=self.config.max_steps,
+            max_lr=self.config.learning_rate,
+            min_lr=self.config.min_learning_rate,
+        )
+        for group in self.optimizer.param_groups:
+            group["lr"] = lr
+        input_ids, targets = self.prepare_batch(self.train_dataset)
+        self.optimizer.zero_grad()
+        logits = self.model(input_ids)
+        loss = F.cross_entropy(
+            logits.view(-1, logits.size(-1)),
+            targets.view(-1),
+        )
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(
+            self.model.parameters(),
+            self.config.max_grad_norm,
+        )
+        self.optimizer.step()
+        return loss.item()
+
+    @torch.no_grad()
+    def evaluate(
+        self,
+        dataset: LanguageModelDataset,
+        num_batches: int,
+    ) -> float:
+        if num_batches <= 0:
+            raise ValueError("num_batches must be positive")
+        self.model.eval()
+        total_loss = 0.0
+        for _ in range(num_batches):
+            input_ids, targets = self.prepare_batch(dataset)
+            logits = self.model(input_ids)
+            loss = F.cross_entropy(
+                logits.view(-1, logits.size(-1)),
+                targets.view(-1),
+            )
+            total_loss += loss.item()
+        return total_loss / num_batches
+
+    def train(self) -> None:
+        for step in range(self.config.max_steps):
+            loss = self.train_step(step)
+            print(f"Step {step}, Loss: {loss}")
+            if step % self.config.eval_interval == 0:
+                val_loss = self.evaluate(
+                    self.val_dataset,
+                    self.config.eval_batches,
+                )
+                print(f"Step {step}, Val Loss: {val_loss}")
