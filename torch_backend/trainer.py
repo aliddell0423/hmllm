@@ -7,7 +7,6 @@ from training.trainer import TrainingConfig
 from data_tools.dataset import LanguageModelDataset, get_batch
 from optim.schedulers import warmup_cosine_decay
 
-
 class Trainer:
     def __init__(
         self,
@@ -16,11 +15,16 @@ class Trainer:
         val_dataset: LanguageModelDataset,
         config: TrainingConfig,
         device: torch.device | str | None = None,
+        use_amp: bool = False,
     ) -> None:
         self.model = model
         self.train_dataset = train_dataset
         self.val_dataset = val_dataset
         self.config = config
+        self.scaler = torch.amp.GradScaler(
+            "cuda",
+            enabled=use_amp,
+        )
 
         if not 0 <= config.warmup_steps < config.max_steps:
             raise ValueError(
@@ -64,17 +68,22 @@ class Trainer:
             group["lr"] = lr
         input_ids, targets = self.prepare_batch(self.train_dataset)
         self.optimizer.zero_grad()
-        logits = self.model(input_ids)
-        loss = F.cross_entropy(
-            logits.reshape(-1, logits.size(-1)),
-            targets.reshape(-1),
-        )
-        loss.backward()
+        
+        with torch.amp.autocast("cuda", enabled=self.scaler.is_enabled()):
+            logits = self.model(input_ids)
+            loss = F.cross_entropy(
+                logits.reshape(-1, logits.size(-1)),
+                targets.reshape(-1),
+            )
+            
+        self.scaler.scale(loss).backward()
+        self.scaler.unscale_(self.optimizer)
         torch.nn.utils.clip_grad_norm_(
             self.model.parameters(),
             self.config.max_grad_norm,
         )
-        self.optimizer.step()
+        self.scaler.step(self.optimizer)
+        self.scaler.update()
         return loss.item()
 
     @torch.no_grad()

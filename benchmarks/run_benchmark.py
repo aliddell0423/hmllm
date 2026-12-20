@@ -49,7 +49,7 @@ val_dataset = LanguageModelDataset(
 )
 
 
-def run_benchmark(device: str) -> dict[str, float | None]:
+def run_benchmark(device: str, use_amp: bool = False) -> dict[str, float | None]:
     # Re-seed so every device gets identical initial weights.
     torch.manual_seed(42)
     if torch.cuda.is_available():
@@ -64,6 +64,7 @@ def run_benchmark(device: str) -> dict[str, float | None]:
         val_dataset,
         training_config,
         device=device,
+        use_amp=use_amp,
     )
     # Run benchmark_training().
     results = benchmark_training(trainer)
@@ -75,8 +76,11 @@ def run_benchmark(device: str) -> dict[str, float | None]:
 
 
 if __name__ == "__main__":
-    run_benchmark("cpu")
+    #run_benchmark("cpu")
 
     if torch.cuda.is_available():
         for i in range(torch.cuda.device_count()):
-            run_benchmark(f"cuda:{i}")
+            print(f"Running benchmark for cuda:{i} with amp")
+            run_benchmark(f"cuda:{i}", use_amp=True)
+            print(f"Running benchmark for cuda:{i} without amp")
+            run_benchmark(f"cuda:{i}", use_amp=False)
