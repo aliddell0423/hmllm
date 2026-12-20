@@ -1,3 +1,26 @@
+import math
+
+
+class CosineAnnealingLR:
+    def __init__(
+        self,
+        optimizer,
+        T_max: int,
+        eta_min: float = 0.0,
+    ) -> None:
+        self.optimizer = optimizer
+        self.T_max = T_max
+        self.eta_min = eta_min
+        self.base_lr = optimizer.learning_rate
+        self.last_epoch = 0
+
+    def step(self) -> None:
+        self.last_epoch += 1
+        self.optimizer.learning_rate = self.eta_min + (
+            self.base_lr - self.eta_min
+        ) * (1 + math.cos(math.pi * self.last_epoch / self.T_max)) / 2
+
+
 def constant_lr(
     step: int,
     learning_rate: float,

@@ -57,3 +57,18 @@ class GPT(Module):
     
     def num_parameters(self) -> int:
         return sum(p.size for p in self.parameters())
+    
+    def generate(
+        self,
+        token_ids: IntArray,
+        max_new_tokens: int,
+        temperature: float = 1.0,
+    ) -> IntArray:
+        for _ in range(max_new_tokens):
+            logits = self(token_ids)
+            logits = logits[:, -1, :] / temperature
+            probabilities = np.exp(logits)
+            probabilities = probabilities / np.sum(probabilities, axis=-1, keepdims=True)
+            next_token = np.random.choice(self.config.vocab_size, p=probabilities.squeeze())
+            token_ids = np.concatenate([token_ids, [next_token]], axis=-1)
+        return token_ids

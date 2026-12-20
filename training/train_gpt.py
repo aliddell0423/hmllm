@@ -1,46 +1,53 @@
-from nn.gpt import GPT, GPTConfig
-import numpy as np
-from losses.losses import cross_entropy, cross_entropy_backward
-from optim.optimizers import AdamW
-from core.tensor import Tensor
+from pathlib import Path
 
-config = GPTConfig(
-    vocab_size=16,
-    context_length=8,
-    embedding_dim=32,
+import numpy as np
+
+from nn.gpt import GPT, GPTConfig
+from data_tools.dataset import LanguageModelDataset, train_val_split
+from data_tools.tokenizer import BPETokenizer
+from training.trainer import Trainer, TrainingConfig
+
+data_path = Path(__file__).resolve().parents[1] / "data" / "shakespeare.txt"
+text = data_path.read_text(encoding="utf-8")
+
+tokenizer = BPETokenizer()
+tokenizer.train(text, vocab_size=512)
+token_ids = np.array(tokenizer.encode(text), dtype=np.int64)
+train_dataset, val_dataset = train_val_split(token_ids)
+
+model_config = GPTConfig(
+    vocab_size=tokenizer.vocab_size,
+    context_length=32,
+    embedding_dim=64,
     num_heads=4,
     num_layers=2,
+    expansion_factor=4,
 )
 
-model = GPT(config)
+training_config = TrainingConfig(
+    batch_size=4,
+    sequence_length=32,
+    max_steps=1000,
+    learning_rate=0.001,
+    min_learning_rate=0.0001,
+    warmup_steps=100,
+    weight_decay=0.01,
+    max_grad_norm=1.0,
+    eval_interval=100,
+    eval_batches=10,
+)
 
-x = np.array([
-    [1, 2, 3, 4, 5, 6, 7, 8],
-    [8, 7, 6, 5, 4, 3, 2, 1],
-], dtype=np.int64)
+trainer = Trainer(
+    model=GPT(model_config),
+    train_dataset=LanguageModelDataset(
+        token_ids=train_dataset,
+        sequence_length=training_config.sequence_length,
+    ),
+    val_dataset=LanguageModelDataset(
+        token_ids=val_dataset,
+        sequence_length=training_config.sequence_length,
+    ),
+    config=training_config,
+)
 
-y = np.array([
-    [2, 3, 4, 5, 6, 7, 8, 9],
-    [7, 6, 5, 4, 3, 2, 1, 0],
-], dtype=np.int64)
-
-learning_rate = 0.001
-epochs = 500
-
-for epoch in range(epochs):
-    optimizer = AdamW(model.parameters(), learning_rate=learning_rate)
-    optimizer.zero_grad()
-    logits = model(x)
-    loss = logits.cross_entropy(y)
-    loss.backward()
-    optimizer.step()
-    print(f"Epoch {epoch}, Loss: {loss.data}")
-
-logits = model(x)
-predictions = np.argmax(logits.data, axis=-1)
-
-print(predictions)
-print(y)
-
-accuracy = np.mean(predictions == y)
-print(f"Accuracy: {accuracy:.2%}")
+trainer.train()

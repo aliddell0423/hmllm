@@ -37,7 +37,7 @@ def get_batch(
     indices = np.random.randint(0, len(dataset), batch_size)
 
     if batch_size <= 0:
-    raise ValueError("batch_size must be positive")
+        raise ValueError("batch_size must be positive")
 
     if len(dataset) == 0:
         raise ValueError("dataset must not be empty")

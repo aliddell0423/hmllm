@@ -58,6 +58,9 @@ class Adam:
         for param in self.parameters:
             param.grad = np.zeros_like(param.data)
 
+    def clip_grad_norm(self, max_norm: float = 1.0) -> float:
+        return clip_grad_norm(self.parameters, max_norm)
+
     def step(self) -> None:
         self.t += 1
         for i, param in enumerate(self.parameters):
