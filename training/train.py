@@ -1,6 +1,6 @@
 import numpy as np
-from mlp import MLP
-from losses import mse_loss, mse_loss_backward
+from nn.mlp import MLP
+from losses.losses import mse_loss, mse_loss_backward
 
 x = np.array([
     [0., 0.],

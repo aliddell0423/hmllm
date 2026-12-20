@@ -1,5 +1,5 @@
-from autograd import Value
-from nn import MLP
+from autograd.autograd import Value
+from autograd.nn import MLP
 import random
 
 random.seed(42)

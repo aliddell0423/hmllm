@@ -1,6 +1,6 @@
 
-from optimizers import Adam, AdamW
-from tensor import Tensor
+from optim.optimizers import Adam, AdamW
+from core.tensor import Tensor
 import numpy as np
 
 p = Tensor([1.0, 2.0, 3.0])

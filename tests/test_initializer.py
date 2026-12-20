@@ -1,6 +1,6 @@
 import numpy as np
-from tensor_nn import Linear
-from initializers import kaiming_normal
+from nn.tensor_nn import Linear
+from nn.initializers import kaiming_normal
 
 layer = Linear(
     768,

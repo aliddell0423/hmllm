@@ -1,6 +1,6 @@
 import numpy as np
-from primitives import FloatArray
-from tensor import Tensor
+from core.primitives import FloatArray
+from core.tensor import Tensor
 
 
 def gradient_descent(

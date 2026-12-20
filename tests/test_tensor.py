@@ -1,5 +1,5 @@
 
-from tensor import Tensor
+from core.tensor import Tensor
 import numpy as np
 
 for axis in [None, 0, 1, 2, -1, (0, 2), (0, 1, 2)]:

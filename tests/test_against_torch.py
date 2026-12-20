@@ -1,7 +1,7 @@
 import numpy as np
 import torch
 
-from tensor import Tensor
+from core.tensor import Tensor
 
 np.random.seed(42)
 

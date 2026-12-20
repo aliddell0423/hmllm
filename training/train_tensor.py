@@ -1,6 +1,6 @@
-from tensor import Tensor
-from tensor_nn import MLP
-from optimizers import Adam
+from core.tensor import Tensor
+from nn.tensor_nn import MLP
+from optim.optimizers import Adam
 import numpy as np
 
 np.random.seed(42)

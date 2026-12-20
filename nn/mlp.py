@@ -1,8 +1,8 @@
 import numpy as np
-import primitives as pm
-import backward as bw
-import optimizers as optim
-from primitives import FloatArray
+from core import primitives as pm
+from core import backward as bw
+from optim import optimizers as optim
+from core.primitives import FloatArray
 
 class MLP:
     def __init__(

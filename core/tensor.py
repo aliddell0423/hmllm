@@ -1,9 +1,9 @@
 from __future__ import annotations
 from typing import Callable
 
-from backward import unbroadcast, relu_backward, sigmoid_backward, gelu_backward, softmax_backward
-from primitives import batched_matrix_multiply, relu, sigmoid, gelu, softmax
-from losses import cross_entropy, cross_entropy_backward
+from core.backward import unbroadcast, relu_backward, sigmoid_backward, gelu_backward, softmax_backward
+from core.primitives import batched_matrix_multiply, relu, sigmoid, gelu, softmax
+from losses.losses import cross_entropy, cross_entropy_backward
 
 import numpy as np
 from numpy.typing import NDArray

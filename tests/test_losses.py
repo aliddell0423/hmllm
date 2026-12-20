@@ -2,7 +2,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from primitives import layer_norm, layer_norm_backward
+from core.primitives import layer_norm, layer_norm_backward
 
 np.random.seed(42)
 

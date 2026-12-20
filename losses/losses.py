@@ -1,5 +1,5 @@
 import numpy as np
-from primitives import FloatArray, NDArray, softmax
+from core.primitives import FloatArray, NDArray, softmax
 
 
 def mse_loss(

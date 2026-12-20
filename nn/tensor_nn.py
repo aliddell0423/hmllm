@@ -1,8 +1,8 @@
-from tensor import Tensor
+from core.tensor import Tensor
 import numpy as np
 
 from collections.abc import Callable
-from initializers import xavier_normal
+from nn.initializers import xavier_normal
 
 
 Initializer = Callable[[tuple[int, int]], np.ndarray]

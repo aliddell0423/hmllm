@@ -1,6 +1,6 @@
 import numpy as np
-import primitives as pm
-from primitives import FloatArray
+from core import primitives as pm
+from core.primitives import FloatArray
 
 
 def relu_backward(

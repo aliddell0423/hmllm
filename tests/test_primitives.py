@@ -12,7 +12,7 @@ import math
 import numpy as np
 import pytest
 
-p = importlib.import_module(os.getenv('PRIMITIVES_MODULE', 'primitives'))
+p = importlib.import_module(os.getenv('PRIMITIVES_MODULE', 'core.primitives'))
 RTOL = 1e-10
 ATOL = 1e-12
 
