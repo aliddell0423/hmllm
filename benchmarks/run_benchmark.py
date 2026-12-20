@@ -1,8 +1,12 @@
-
-from torch_backend.config import GPTConfig, TrainingConfig
-from benchmarks.benchmark_training import benchmark_training
 import numpy as np
 import torch
+
+from benchmarks.benchmark_training import benchmark_training
+from data_tools.dataset import LanguageModelDataset, train_val_split
+from nn.gpt import GPTConfig
+from torch_backend.gpt import GPT
+from torch_backend.trainer import Trainer
+from training.trainer import TrainingConfig
 
 model_config = GPTConfig(
     vocab_size=1024,
@@ -27,26 +31,52 @@ training_config = TrainingConfig(
 np.random.seed(42)
 torch.manual_seed(42)
 
+# 90k train / 10k val tokens.
 token_ids = np.random.randint(
     0,
     model_config.vocab_size,
     size=100_000,
     dtype=np.int64,
 )
+train_ids, val_ids = train_val_split(token_ids)
+train_dataset = LanguageModelDataset(
+    train_ids,
+    sequence_length=training_config.sequence_length,
+)
+val_dataset = LanguageModelDataset(
+    val_ids,
+    sequence_length=training_config.sequence_length,
+)
+
 
 def run_benchmark(device: str) -> dict[str, float | None]:
+    # Re-seed so every device gets identical initial weights.
+    torch.manual_seed(42)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(42)
+
     # Instantiate a fresh model.
-    model = GPTModel(model_config)
+    model = GPT(model_config)
     # Instantiate a fresh trainer.
-    trainer = Trainer(model, training_config, device)
+    trainer = Trainer(
+        model,
+        train_dataset,
+        val_dataset,
+        training_config,
+        device=device,
+    )
     # Run benchmark_training().
     results = benchmark_training(trainer)
     # Print and return the results.
-    print(results)
+    print(f"\n=== {device} ===")
+    for key, value in results.items():
+        print(f"  {key}: {value}")
     return results
+
 
 if __name__ == "__main__":
     run_benchmark("cpu")
 
     if torch.cuda.is_available():
-        run_benchmark("cuda:0")
+        for i in range(torch.cuda.device_count()):
+            run_benchmark(f"cuda:{i}")
