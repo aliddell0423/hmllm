@@ -327,3 +327,20 @@ class Tensor:
             out._backward = _backward
 
         return out
+    
+    def swapaxes(
+        self,
+        axis1: int,
+        axis2: int,
+        ) -> Tensor:
+        out = Tensor(
+            np.swapaxes(self.data, axis1, axis2),
+            (self,),
+            'swapaxes'
+        )
+
+        def _backward():
+            self.grad += np.swapaxes(out.grad, axis1, axis2)
+
+        out._backward = _backward
+        return out
