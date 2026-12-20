@@ -1,8 +1,11 @@
 from core.tensor import Tensor
 import numpy as np
+from numpy.typing import NDArray
 
 from collections.abc import Callable
 from nn.initializers import xavier_normal
+
+IntArray = NDArray[np.int64]
 
 
 Initializer = Callable[[tuple[int, int]], np.ndarray]
@@ -108,7 +111,7 @@ class PositionalEmbedding(Module):
     ) -> None:
         self.weights = Tensor(np.random.normal(0, 1, (context_length, embedding_dim)))
 
-    def __call__(self, x: Tensor) -> Tensor:
+    def __call__(self, sequence_length: int) -> Tensor:
         return self.weights[:sequence_length]
 
     def parameters(self) -> list[Tensor]:
@@ -142,6 +145,8 @@ class TransformerBlock(Module):
         num_heads: int,
         expansion_factor: int = 4,
     ) -> None:
+        from nn.attention import MultiHeadAttention
+
         self.ln1 = LayerNorm(embedding_dim)
         self.ln2 = LayerNorm(embedding_dim)
         self.attention = MultiHeadAttention(embedding_dim, num_heads)

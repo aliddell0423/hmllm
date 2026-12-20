@@ -2,7 +2,7 @@ from __future__ import annotations
 from typing import Callable
 
 from core.backward import unbroadcast, relu_backward, sigmoid_backward, gelu_backward, softmax_backward
-from core.primitives import batched_matrix_multiply, relu, sigmoid, gelu, softmax
+from core.primitives import batched_matrix_multiply, relu, sigmoid, gelu, softmax, layer_norm, layer_norm_backward
 from losses.losses import cross_entropy, cross_entropy_backward
 
 import numpy as np

@@ -1,5 +1,13 @@
 from dataclasses import dataclass
 
+import numpy as np
+from numpy.typing import NDArray
+
+from nn.tensor_nn import Module, Embedding, PositionalEmbedding, TransformerBlock, LayerNorm, Linear
+from core.tensor import Tensor
+
+IntArray = NDArray[np.int64]
+
 
 @dataclass
 class GPTConfig:
@@ -35,17 +43,17 @@ class GPT(Module):
         return x
     
     def parameters(self) -> list[Tensor]:
-    return (
-        self.embedding.parameters()
-        + self.positional_embedding.parameters()
-        + [
-            param
-            for block in self.transformer_blocks
-            for param in block.parameters()
-        ]
-        + self.ln_final.parameters()
-        + self.linear.parameters()
-    )
+        return (
+            self.embedding.parameters()
+            + self.positional_embedding.parameters()
+            + [
+                param
+                for block in self.transformer_blocks
+                for param in block.parameters()
+            ]
+            + self.ln_final.parameters()
+            + self.linear.parameters()
+        )
     
     def num_parameters(self) -> int:
         return sum(p.size for p in self.parameters())

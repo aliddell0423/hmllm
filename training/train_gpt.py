@@ -1,8 +1,8 @@
 from nn.gpt import GPT, GPTConfig
 import numpy as np
-from losses.cross_entropy import cross_entropy, cross_entropy_backward
+from losses.losses import cross_entropy, cross_entropy_backward
 from optim.optimizers import AdamW
-from tensor import Tensor
+from core.tensor import Tensor
 
 config = GPTConfig(
     vocab_size=16,
@@ -28,3 +28,19 @@ learning_rate = 0.001
 epochs = 500
 
 for epoch in range(epochs):
+    optimizer = AdamW(model.parameters(), learning_rate=learning_rate)
+    optimizer.zero_grad()
+    logits = model(x)
+    loss = logits.cross_entropy(y)
+    loss.backward()
+    optimizer.step()
+    print(f"Epoch {epoch}, Loss: {loss.data}")
+
+logits = model(x)
+predictions = np.argmax(logits.data, axis=-1)
+
+print(predictions)
+print(y)
+
+accuracy = np.mean(predictions == y)
+print(f"Accuracy: {accuracy:.2%}")
