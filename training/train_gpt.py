@@ -51,3 +51,17 @@ trainer = Trainer(
 )
 
 trainer.train()
+
+prompt = "ROMEO:\n"
+token_ids = np.array(
+    [tokenizer.encode(prompt)],
+    dtype=np.int64,
+)
+generated = trainer.model.generate(
+    token_ids,
+    max_new_tokens=200,
+    temperature=0.8,
+)
+text = tokenizer.decode(generated[0].tolist(), errors="replace")
+print("\nGenerated text:")
+print(text)

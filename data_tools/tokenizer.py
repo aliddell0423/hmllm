@@ -98,9 +98,10 @@ def encode(
 def decode(
     token_ids: list[int],
     vocab: dict[int, bytes],
+    errors: str = "strict",
 ) -> str:
     lookups = [vocab[token_id] for token_id in token_ids]
-    return b"".join(lookups).decode("utf-8")
+    return b"".join(lookups).decode("utf-8", errors=errors)
 
 
 class BPETokenizer:
@@ -118,8 +119,8 @@ class BPETokenizer:
     def encode(self, text: str) -> list[int]:
         return encode(text, self.merges)
 
-    def decode(self, token_ids: list[int]) -> str:
-        return decode(token_ids, self.vocab)
+    def decode(self, token_ids: list[int], errors: str = "strict") -> str:
+        return decode(token_ids, self.vocab, errors=errors)
 
     def save(self, path: str) -> None:
         with open(path, "wb") as f:

@@ -64,11 +64,33 @@ class GPT(Module):
         max_new_tokens: int,
         temperature: float = 1.0,
     ) -> IntArray:
+        token_ids = np.array(token_ids, dtype=np.int64)
+
         for _ in range(max_new_tokens):
-            logits = self(token_ids)
-            logits = logits[:, -1, :] / temperature
-            probabilities = np.exp(logits)
-            probabilities = probabilities / np.sum(probabilities, axis=-1, keepdims=True)
-            next_token = np.random.choice(self.config.vocab_size, p=probabilities.squeeze())
-            token_ids = np.concatenate([token_ids, [next_token]], axis=-1)
+            # Keep only the most recent tokens that fit in the context window.
+            context = token_ids[:, -self.config.context_length:]
+            logits = self(context).data[:, -1, :]
+
+            if temperature == 0.0:
+                next_token = np.argmax(logits, axis=-1)
+            else:
+                logits = logits / temperature
+                logits = logits - np.max(logits, axis=-1, keepdims=True)
+                probabilities = np.exp(logits)
+                probabilities = probabilities / np.sum(
+                    probabilities, axis=-1, keepdims=True
+                )
+                next_token = np.array(
+                    [
+                        np.random.choice(self.config.vocab_size, p=row)
+                        for row in probabilities
+                    ],
+                    dtype=np.int64,
+                )
+
+            token_ids = np.concatenate(
+                [token_ids, next_token[:, None]],
+                axis=-1,
+            )
+
         return token_ids
