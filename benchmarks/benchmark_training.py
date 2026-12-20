@@ -44,11 +44,12 @@ def benchmark_training(
     # 8. Calculate throughput metrics.
     steps_per_second = num_steps / total_time
     time_per_step = total_time / num_steps
-    tokens_per_second = (
-        num_steps
-        * trainer.config.batch_size
+    tokens_per_step = (
+        trainer.config.batch_size
+        * trainer.gradient_accumulation_steps
         * trainer.config.sequence_length
-    ) / total_time
+    )
+    tokens_per_second = num_steps * tokens_per_step / total_time
 
     # 9. Retrieve peak memory statistics if using CUDA.
     peak_allocated_mib = None

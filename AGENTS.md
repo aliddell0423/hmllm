@@ -31,3 +31,10 @@ Handwritten mini-LLM: numpy autograd reference implementation plus a PyTorch bac
   loses slightly at bs=16/32 due to autocast overhead.
 - Peak VRAM at bs=128: ~3.6 GiB allocated / ~4.5 GiB reserved (AMP),
   ~3.8 / ~4.9 GiB (no AMP).
+
+## Gradient accumulation findings (effective batch 256, AMP, cuda:0)
+
+- Sweet spot: **microbatch=128 x accumulation=2** — ~97% of peak
+  throughput (174.6k vs 180.0k tokens/s) at ~50% the memory (3.7 vs 7.2 GiB).
+- Throughput collapses below microbatch=64: 32x8 -> 91.8k, 16x16 -> 46.7k
+  tokens/s (kernel-launch overhead dominates tiny microbatches).

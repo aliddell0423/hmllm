@@ -55,6 +55,7 @@ def run_benchmark(
     device: str,
     batch_size: int,
     use_amp: bool = False,
+    accumulation_steps: int = 1,
 ) -> dict[str, float | None]:
     # Re-seed so every configuration gets identical initial weights.
     torch.manual_seed(42)
@@ -73,32 +74,45 @@ def run_benchmark(
         config,
         device=device,
         use_amp=use_amp,
+        gradient_accumulation_steps=accumulation_steps,
     )
     # Run benchmark_training().
     results = benchmark_training(trainer)
     # Print and return the results.
     amp_label = "amp" if use_amp else "no amp"
-    print(f"\n=== {device} | batch_size={batch_size} | {amp_label} ===")
+    effective_batch = batch_size * accumulation_steps
+    print(
+        f"\n=== {device} | microbatch={batch_size} | "
+        f"accumulation={accumulation_steps} | "
+        f"effective_batch={effective_batch} | {amp_label} ==="
+    )
     for key, value in results.items():
         print(f"  {key}: {value}")
     return results
 
 
 if __name__ == "__main__":
-    batch_sizes = [16, 32, 64, 128, 256]
+    # Effective batch size 256 = microbatch_size * accumulation_steps.
+    experiments = [
+        (256, 1),
+        (128, 2),
+        (64, 4),
+        (32, 8),
+        (16, 16),
+    ]
 
     #run_benchmark("cpu", batch_size=16)
 
     if torch.cuda.is_available():
-        for i in range(torch.cuda.device_count()):
-            for batch_size in batch_sizes:
-                print(
-                    f"Running benchmark for cuda:{i} "
-                    f"batch_size={batch_size} with amp"
-                )
-                run_benchmark(f"cuda:{i}", batch_size, use_amp=True)
-                print(
-                    f"Running benchmark for cuda:{i} "
-                    f"batch_size={batch_size} without amp"
-                )
-                run_benchmark(f"cuda:{i}", batch_size, use_amp=False)
+        for batch_size, acc_steps in experiments:
+            print(
+                f"Running benchmark for cuda:0 "
+                f"microbatch={batch_size} "
+                f"accumulation_steps={acc_steps} with amp"
+            )
+            run_benchmark(
+                "cuda:0",
+                batch_size=batch_size,
+                accumulation_steps=acc_steps,
+                use_amp=True,
+            )

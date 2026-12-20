@@ -16,6 +16,7 @@ class Trainer:
         config: TrainingConfig,
         device: torch.device | str | None = None,
         use_amp: bool = False,
+        gradient_accumulation_steps: int = 1,
     ) -> None:
         self.model = model
         self.train_dataset = train_dataset
@@ -25,7 +26,10 @@ class Trainer:
             "cuda",
             enabled=use_amp,
         )
+        self.gradient_accumulation_steps = gradient_accumulation_steps
 
+        if gradient_accumulation_steps < 1:
+            raise ValueError("gradient_accumulation_steps must be positive")
         if not 0 <= config.warmup_steps < config.max_steps:
             raise ValueError(
                 "warmup_steps must satisfy 0 <= warmup_steps < max_steps"
@@ -66,17 +70,18 @@ class Trainer:
         )
         for group in self.optimizer.param_groups:
             group["lr"] = lr
-        input_ids, targets = self.prepare_batch(self.train_dataset)
         self.optimizer.zero_grad()
-        
-        with torch.amp.autocast("cuda", enabled=self.scaler.is_enabled()):
-            logits = self.model(input_ids)
-            loss = F.cross_entropy(
-                logits.reshape(-1, logits.size(-1)),
-                targets.reshape(-1),
-            )
-            
-        self.scaler.scale(loss).backward()
+        microbatch_losses = []
+        for _ in range(self.gradient_accumulation_steps):
+            input_ids, targets = self.prepare_batch(self.train_dataset)
+            with torch.amp.autocast("cuda", enabled=self.scaler.is_enabled()):
+                logits = self.model(input_ids)
+                loss = F.cross_entropy(
+                    logits.reshape(-1, logits.size(-1)),
+                    targets.reshape(-1),
+                )
+            self.scaler.scale(loss / self.gradient_accumulation_steps).backward()
+            microbatch_losses.append(loss.detach())
         self.scaler.unscale_(self.optimizer)
         torch.nn.utils.clip_grad_norm_(
             self.model.parameters(),
@@ -84,7 +89,7 @@ class Trainer:
         )
         self.scaler.step(self.optimizer)
         self.scaler.update()
-        return loss.item()
+        return torch.stack(microbatch_losses).mean().item()
 
     @torch.no_grad()
     def evaluate(
