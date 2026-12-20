@@ -1,0 +1,33 @@
+# hmllm
+
+Handwritten mini-LLM: numpy autograd reference implementation plus a PyTorch backend.
+
+## Environment
+
+- Venv: `.venv` (Python 3.14), activate with `.venv\Scripts\Activate.ps1`
+- Install deps: `uv pip install -r requirements.txt`
+- torch is NOT in requirements.txt — installed separately:
+  `uv pip install "torch==2.16.0+cu132" --index-url https://download.pytorch.org/whl/cu132`
+- GPUs: 2x Quadro RTX 6000 (24 GiB each), visible as `cuda:0`/`cuda:1`
+
+## Layout
+
+- `nn/`, `core/`, `autograd/`, `optim/`, `losses/`, `data_tools/` — numpy reference stack
+- `torch_backend/` — PyTorch reimplementation (`gpt.py`, `trainer.py`, `conversion.py`)
+- `training/trainer.py` — numpy `Trainer` + shared `TrainingConfig` dataclass
+- `benchmarks/` — `benchmark_training.py` (metric harness) + `run_benchmark.py` (sweep driver)
+- `tests/` — pytest suite
+
+## Commands
+
+- Tests: `python -m pytest tests/`
+- Benchmark: `python -m benchmarks.run_benchmark` (GPU batch-size x AMP sweep)
+
+## Benchmark findings (GPT 6L/256d, seq_len=128, ~5.4M params)
+
+- Sweet spot: **batch_size=128** — best tokens/sec per GB VRAM.
+  bs=256 gains only ~5% tokens/s for ~2x memory.
+- AMP (`use_amp=True` in Trainer) wins at batch_size>=64 (~30% at bs=128),
+  loses slightly at bs=16/32 due to autocast overhead.
+- Peak VRAM at bs=128: ~3.6 GiB allocated / ~4.5 GiB reserved (AMP),
+  ~3.8 / ~4.9 GiB (no AMP).

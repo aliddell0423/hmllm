@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import numpy as np
 import torch
 
@@ -49,11 +51,17 @@ val_dataset = LanguageModelDataset(
 )
 
 
-def run_benchmark(device: str, use_amp: bool = False) -> dict[str, float | None]:
-    # Re-seed so every device gets identical initial weights.
+def run_benchmark(
+    device: str,
+    batch_size: int,
+    use_amp: bool = False,
+) -> dict[str, float | None]:
+    # Re-seed so every configuration gets identical initial weights.
     torch.manual_seed(42)
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(42)
+
+    config = replace(training_config, batch_size=batch_size)
 
     # Instantiate a fresh model.
     model = GPT(model_config)
@@ -62,25 +70,35 @@ def run_benchmark(device: str, use_amp: bool = False) -> dict[str, float | None]
         model,
         train_dataset,
         val_dataset,
-        training_config,
+        config,
         device=device,
         use_amp=use_amp,
     )
     # Run benchmark_training().
     results = benchmark_training(trainer)
     # Print and return the results.
-    print(f"\n=== {device} ===")
+    amp_label = "amp" if use_amp else "no amp"
+    print(f"\n=== {device} | batch_size={batch_size} | {amp_label} ===")
     for key, value in results.items():
         print(f"  {key}: {value}")
     return results
 
 
 if __name__ == "__main__":
-    #run_benchmark("cpu")
+    batch_sizes = [16, 32, 64, 128, 256]
+
+    #run_benchmark("cpu", batch_size=16)
 
     if torch.cuda.is_available():
         for i in range(torch.cuda.device_count()):
-            print(f"Running benchmark for cuda:{i} with amp")
-            run_benchmark(f"cuda:{i}", use_amp=True)
-            print(f"Running benchmark for cuda:{i} without amp")
-            run_benchmark(f"cuda:{i}", use_amp=False)
+            for batch_size in batch_sizes:
+                print(
+                    f"Running benchmark for cuda:{i} "
+                    f"batch_size={batch_size} with amp"
+                )
+                run_benchmark(f"cuda:{i}", batch_size, use_amp=True)
+                print(
+                    f"Running benchmark for cuda:{i} "
+                    f"batch_size={batch_size} without amp"
+                )
+                run_benchmark(f"cuda:{i}", batch_size, use_amp=False)
