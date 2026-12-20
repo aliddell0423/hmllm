@@ -21,6 +21,19 @@ class Trainer:
         self.train_dataset = train_dataset
         self.val_dataset = val_dataset
         self.config = config
+
+        if not 0 <= config.warmup_steps < config.max_steps:
+            raise ValueError(
+                "warmup_steps must satisfy 0 <= warmup_steps < max_steps"
+            )
+        if not 0 <= config.min_learning_rate <= config.learning_rate:
+            raise ValueError(
+                "min_learning_rate must satisfy "
+                "0 <= min_learning_rate <= learning_rate"
+            )
+        if config.learning_rate <= 0:
+            raise ValueError("learning_rate must be positive")
+
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         self.model.to(self.device)
         self.optimizer = torch.optim.AdamW(
@@ -53,8 +66,8 @@ class Trainer:
         self.optimizer.zero_grad()
         logits = self.model(input_ids)
         loss = F.cross_entropy(
-            logits.view(-1, logits.size(-1)),
-            targets.view(-1),
+            logits.reshape(-1, logits.size(-1)),
+            targets.reshape(-1),
         )
         loss.backward()
         torch.nn.utils.clip_grad_norm_(
@@ -72,17 +85,21 @@ class Trainer:
     ) -> float:
         if num_batches <= 0:
             raise ValueError("num_batches must be positive")
+        was_training = self.model.training
         self.model.eval()
-        total_loss = 0.0
-        for _ in range(num_batches):
-            input_ids, targets = self.prepare_batch(dataset)
-            logits = self.model(input_ids)
-            loss = F.cross_entropy(
-                logits.view(-1, logits.size(-1)),
-                targets.view(-1),
-            )
-            total_loss += loss.item()
-        return total_loss / num_batches
+        try:
+            total_loss = 0.0
+            for _ in range(num_batches):
+                input_ids, targets = self.prepare_batch(dataset)
+                logits = self.model(input_ids)
+                loss = F.cross_entropy(
+                    logits.reshape(-1, logits.size(-1)),
+                    targets.reshape(-1),
+                )
+                total_loss += loss.item()
+            return total_loss / num_batches
+        finally:
+            self.model.train(was_training)
 
     def train(self) -> None:
         for step in range(self.config.max_steps):
