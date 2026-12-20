@@ -113,3 +113,48 @@ class PositionalEmbedding(Module):
 
     def parameters(self) -> list[Tensor]:
         return [self.weights]
+
+class FeedForward(Module):
+    def __init__(
+        self,
+        embedding_dim: int,
+        expansion_factor: int = 4,
+    ) -> None:
+        self.fc1 = Linear(embedding_dim, embedding_dim * expansion_factor)
+        self.fc2 = Linear(embedding_dim * expansion_factor, embedding_dim)
+
+    def __call__(
+        self,
+        x: Tensor,
+    ) -> Tensor:
+        x = self.fc1(x)
+        x = x.gelu()
+        x = self.fc2(x)  
+        return x
+
+    def parameters(self) -> list[Tensor]:
+        return self.fc1.parameters() + self.fc2.parameters()
+
+class TransformerBlock(Module):
+    def __init__(
+        self,
+        embedding_dim: int,
+        num_heads: int,
+        expansion_factor: int = 4,
+    ) -> None:
+        self.ln1 = LayerNorm(embedding_dim)
+        self.ln2 = LayerNorm(embedding_dim)
+        self.attention = MultiHeadAttention(embedding_dim, num_heads)
+        self.feed_forward = FeedForward(embedding_dim, expansion_factor)
+
+    def __call__(self, x: Tensor) -> Tensor:
+        y = self.ln1(x)
+        z = self.attention(y)
+        x = x + z
+        y = self.ln2(x)
+        z = self.feed_forward(y)
+        x = x + z
+        return x
+
+    def parameters(self) -> list[Tensor]:
+        return self.ln1.parameters() + self.ln2.parameters() + self.attention.parameters() + self.feed_forward.parameters()
