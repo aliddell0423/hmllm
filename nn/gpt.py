@@ -1,4 +1,5 @@
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from pickle import dump, load
 
 import numpy as np
 from numpy.typing import NDArray
@@ -94,3 +95,36 @@ class GPT(Module):
             )
 
         return token_ids
+    
+    def save(self, path: str) -> None:
+        checkpoint = {
+            "config": asdict(self.config),
+            "parameters": [param.data.copy() for param in self.parameters()],
+        }
+        with open(path, "wb") as f:
+            dump(checkpoint, f)
+
+    @classmethod
+    def load(cls, path: str) -> "GPT":
+        with open(path, "rb") as f:
+            checkpoint = load(f)
+
+        config = GPTConfig(**checkpoint["config"])
+        model = cls(config)
+
+        parameters = model.parameters()
+        saved_parameters = checkpoint["parameters"]
+        if len(parameters) != len(saved_parameters):
+            raise ValueError(
+                "Checkpoint parameter count does not match the model"
+            )
+
+        for param, saved in zip(parameters, saved_parameters):
+            if param.data.shape != saved.shape:
+                raise ValueError(
+                    "Checkpoint parameter shape does not match the model: "
+                    f"{saved.shape} != {param.data.shape}"
+                )
+            param.data[...] = saved
+
+        return model
