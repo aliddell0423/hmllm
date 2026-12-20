@@ -85,3 +85,31 @@ class LayerNorm(Module):
 
     def parameters(self) -> list[Tensor]:
         return [self.gamma, self.beta]
+
+class Embedding(Module):
+    def __init__(
+        self,
+        vocab_size: int,
+        embedding_dim: int,
+    ) -> None:
+        self.weights = Tensor(np.random.normal(0, 1, (vocab_size, embedding_dim)))
+
+    def __call__(self, x: IntArray) -> Tensor:
+        return self.weights[x]
+
+    def parameters(self) -> list[Tensor]:
+        return [self.weights]
+
+class PositionalEmbedding(Module):
+    def __init__(
+        self,
+        context_length: int,
+        embedding_dim: int,
+    ) -> None:
+        self.weights = Tensor(np.random.normal(0, 1, (context_length, embedding_dim)))
+
+    def __call__(self, x: Tensor) -> Tensor:
+        return self.weights[:sequence_length]
+
+    def parameters(self) -> list[Tensor]:
+        return [self.weights]
