@@ -41,14 +41,6 @@ token_ids = np.random.randint(
     dtype=np.int64,
 )
 train_ids, val_ids = train_val_split(token_ids)
-train_dataset = LanguageModelDataset(
-    train_ids,
-    sequence_length=training_config.sequence_length,
-)
-val_dataset = LanguageModelDataset(
-    val_ids,
-    sequence_length=training_config.sequence_length,
-)
 
 
 def run_benchmark(
@@ -57,16 +49,37 @@ def run_benchmark(
     use_amp: bool = False,
     accumulation_steps: int = 1,
     fused_qkv: bool = False,
+    optimized_attention: bool = False,
+    context_length: int = 128,
 ) -> dict[str, float | None]:
     # Re-seed so every configuration gets identical initial weights.
     torch.manual_seed(42)
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(42)
 
-    config = replace(training_config, batch_size=batch_size)
+    config = replace(
+        training_config,
+        batch_size=batch_size,
+        sequence_length=context_length,
+    )
+    gpt_config = replace(model_config, context_length=context_length)
+
+    # Datasets sized to the context length.
+    train_dataset = LanguageModelDataset(
+        train_ids,
+        sequence_length=context_length,
+    )
+    val_dataset = LanguageModelDataset(
+        val_ids,
+        sequence_length=context_length,
+    )
 
     # Instantiate a fresh model.
-    model = GPT(model_config, fused_qkv=fused_qkv)
+    model = GPT(
+        gpt_config,
+        fused_qkv=fused_qkv,
+        optimized_attention=optimized_attention,
+    )
     # Instantiate a fresh trainer.
     trainer = Trainer(
         model,
@@ -81,10 +94,13 @@ def run_benchmark(
     results = benchmark_training(trainer)
     # Print and return the results.
     amp_label = "amp" if use_amp else "no amp"
-    variant = "fused_qkv" if fused_qkv else "qkv"
+    qkv_label = "fused_qkv" if fused_qkv else "qkv"
+    attn_label = "sdpa" if optimized_attention else "manual"
+    variant = f"{qkv_label}+{attn_label}"
     effective_batch = batch_size * accumulation_steps
     print(
-        f"\n=== {device} | {variant} | microbatch={batch_size} | "
+        f"\n=== {device} | {variant} | context={context_length} | "
+        f"microbatch={batch_size} | "
         f"accumulation={accumulation_steps} | "
         f"effective_batch={effective_batch} | {amp_label} ==="
     )
@@ -94,21 +110,30 @@ def run_benchmark(
 
 
 if __name__ == "__main__":
-    # Single experiment: microbatch=128, accumulation=2 (effective batch 256),
-    # seq_len=128, emb_dim=256, layers=6, heads=8, FP16 AMP.
-    # Fused QKV vs. separate Q/K/V projections.
+    # Context-length sweep: manual vs optimized (SDPA) attention.
+    # Microbatch scales as 16384 / context_length so tokens per microbatch
+    # stay ~constant (manual attention at T=1024 with microbatch=128 would
+    # need ~36 GiB of saved attention tensors -> OOM). accumulation=2 keeps
+    # 32,768 tokens per optimizer step across all configs.
+    context_lengths = [128, 256, 512, 1024]
+    tokens_per_microbatch = 16384
 
     if torch.cuda.is_available():
-        for fused_qkv in (False, True):
-            variant = "fused_qkv" if fused_qkv else "qkv"
-            print(
-                f"Running benchmark for cuda:0 {variant} "
-                f"microbatch=128 accumulation_steps=2 with amp"
-            )
-            run_benchmark(
-                "cuda:0",
-                batch_size=128,
-                accumulation_steps=2,
-                use_amp=True,
-                fused_qkv=fused_qkv,
-            )
+        for context_length in context_lengths:
+            microbatch = max(1, tokens_per_microbatch // context_length)
+            for optimized_attention in (False, True):
+                attn_label = "optimized" if optimized_attention else "manual"
+                print(
+                    f"Running benchmark for cuda:0 "
+                    f"{attn_label} attention context={context_length} "
+                    f"microbatch={microbatch} accumulation_steps=2 with amp"
+                )
+                run_benchmark(
+                    "cuda:0",
+                    batch_size=microbatch,
+                    accumulation_steps=2,
+                    use_amp=True,
+                    fused_qkv=True,
+                    optimized_attention=optimized_attention,
+                    context_length=context_length,
+                )

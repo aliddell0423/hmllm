@@ -46,3 +46,15 @@ Handwritten mini-LLM: numpy autograd reference implementation plus a PyTorch bac
 - Gain is marginal: ~+3-4.5% tokens/s (178k vs 170-173k) and ~96 MiB less
   peak memory — fewer GEMM launches, but the model is too small for
   fused-QKV to matter much.
+
+## SDPA attention (microbatch=128, acc=2, effective 256, AMP, cuda:0)
+
+- `GPT(optimized_attention=True)` routes attention through
+  `torch.nn.functional.scaled_dot_product_attention` (is_causal=True)
+  via `optimized_scaled_dot_product_attention()` in
+  `torch_backend/attention.py`. Combines with `fused_qkv` independently.
+- Result: **+23% tokens/s** (213k vs 173k baseline) and ~670 MiB less peak
+  memory vs qkv+manual; ~+20% / ~570 MiB vs fused_qkv+manual.
+- PyTorch picks the backend automatically — on Turing (sm_75) it is NOT
+  FlashAttention-2; verify which backend fires before assuming kernel gains.
+  Memory benefit grows with context length (no materialized T x T matrix).

@@ -16,6 +16,7 @@ class GPT(nn.Module):
         self,
         config: GPTConfig,
         fused_qkv: bool = False,
+        optimized_attention: bool = False,
     ) -> None:
         super().__init__()
         self.config = config
@@ -27,6 +28,7 @@ class GPT(nn.Module):
                 config.num_heads,
                 config.expansion_factor,
                 fused_qkv=fused_qkv,
+                optimized_attention=optimized_attention,
             )
             for _ in range(config.num_layers)
         ])

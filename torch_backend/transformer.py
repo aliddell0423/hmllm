@@ -9,12 +9,17 @@ class TransformerBlock(nn.Module):
         num_heads: int,
         expansion_factor: int = 4,
         fused_qkv: bool = False,
+        optimized_attention: bool = False,
     ) -> None:
         super().__init__()
         attention_cls = (
             FusedMultiHeadAttention if fused_qkv else MultiHeadAttention
         )
-        self.attention = attention_cls(embedding_dim, num_heads)
+        self.attention = attention_cls(
+            embedding_dim,
+            num_heads,
+            optimized_attention=optimized_attention,
+        )
         self.feed_forward = FeedForward(embedding_dim, expansion_factor)
         self.norm1 = LayerNorm(embedding_dim)
         self.norm2 = LayerNorm(embedding_dim)

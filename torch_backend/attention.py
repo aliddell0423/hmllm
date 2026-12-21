@@ -11,6 +11,20 @@ def causal_mask(
     mask = torch.triu(torch.ones(sequence_length, sequence_length, dtype=torch.bool, device=device), diagonal=1)
     return mask
 
+def optimized_scaled_dot_product_attention(
+    query: Tensor,
+    key: Tensor,
+    value: Tensor,
+    is_causal: bool = True,
+) -> Tensor:
+    return nn.functional.scaled_dot_product_attention(
+        query,
+        key,
+        value,
+        is_causal=is_causal,
+    )
+
+
 def scaled_dot_product_attention(
     query: Tensor,
     key: Tensor,
@@ -29,6 +43,7 @@ class MultiHeadAttention(nn.Module):
         self,
         embedding_dim: int,
         num_heads: int,
+        optimized_attention: bool = False,
     ) -> None:
         super().__init__()
         if embedding_dim <= 0:
@@ -44,6 +59,7 @@ class MultiHeadAttention(nn.Module):
         self.out = Linear(embedding_dim, embedding_dim, bias=False)
         self.num_heads = num_heads
         self.head_dim = embedding_dim // num_heads
+        self.optimized_attention = optimized_attention
 
     def split_heads(self, x: Tensor) -> Tensor:
         B, T, D = x.shape
@@ -64,7 +80,14 @@ class MultiHeadAttention(nn.Module):
         query = self.split_heads(query)
         key = self.split_heads(key)
         value = self.split_heads(value)
-        output, attention_weights = scaled_dot_product_attention(query, key, value, mask=causal_mask(T, device=x.device))
+        if self.optimized_attention:
+            output = optimized_scaled_dot_product_attention(
+                query, key, value, is_causal=True
+            )
+        else:
+            output, _ = scaled_dot_product_attention(
+                query, key, value, mask=causal_mask(T, device=x.device)
+            )
         return self.out(self.merge_heads(output))
 
 class FusedMultiHeadAttention(nn.Module):
@@ -72,6 +95,7 @@ class FusedMultiHeadAttention(nn.Module):
         self,
         embedding_dim: int,
         num_heads: int,
+        optimized_attention: bool = False,
     ) -> None:
         super().__init__()
 
@@ -93,6 +117,7 @@ class FusedMultiHeadAttention(nn.Module):
         self.out = Linear(
             embedding_dim, embedding_dim, bias=False
         )
+        self.optimized_attention = optimized_attention
 
     def split_heads(self, x: Tensor) -> Tensor:
         B, T, D = x.shape
@@ -113,12 +138,17 @@ class FusedMultiHeadAttention(nn.Module):
         key = self.split_heads(key)
         value = self.split_heads(value)
 
-        output, _ = scaled_dot_product_attention(
-            query,
-            key,
-            value,
-            mask=causal_mask(T, device=x.device),
-        )
+        if self.optimized_attention:
+            output = optimized_scaled_dot_product_attention(
+                query, key, value, is_causal=True
+            )
+        else:
+            output, _ = scaled_dot_product_attention(
+                query,
+                key,
+                value,
+                mask=causal_mask(T, device=x.device),
+            )
 
         return self.out(self.merge_heads(output))
         
