@@ -1,11 +1,21 @@
 import torch
+import torch.distributed as dist
 from torch import nn, Tensor
 from torch.nn import functional as F
+from torch.nn.parallel import DistributedDataParallel as DDP
+from contextlib import nullcontext
 
 from torch_backend.gpt import GPT
 from training.trainer import TrainingConfig
 from data_tools.dataset import LanguageModelDataset, get_batch
 from optim.schedulers import warmup_cosine_decay
+from torch_backend.distributed import (
+    get_local_rank,
+    get_world_size,
+    is_distributed,
+    is_main_process,
+    setup_distributed,
+)
 
 class Trainer:
     def __init__(
@@ -42,8 +52,16 @@ class Trainer:
         if config.learning_rate <= 0:
             raise ValueError("learning_rate must be positive")
 
+        self._is_distributed = is_distributed()
+        if self._is_distributed and not dist.is_initialized():
+            setup_distributed()
+
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         self.model.to(self.device)
+
+        if self._is_distributed:
+            self.model = DDP(self.model, device_ids=[get_local_rank()])
+
         self.optimizer = torch.optim.AdamW(
             self.model.parameters(),
             lr=config.learning_rate,
@@ -72,15 +90,22 @@ class Trainer:
             group["lr"] = lr
         self.optimizer.zero_grad()
         microbatch_losses = []
-        for _ in range(self.gradient_accumulation_steps):
+        for micro_step in range(self.gradient_accumulation_steps):
             input_ids, targets = self.prepare_batch(self.train_dataset)
-            with torch.amp.autocast("cuda", enabled=self.scaler.is_enabled()):
-                logits = self.model(input_ids)
-                loss = F.cross_entropy(
-                    logits.reshape(-1, logits.size(-1)),
-                    targets.reshape(-1),
-                )
-            self.scaler.scale(loss / self.gradient_accumulation_steps).backward()
+            sync_context = (
+                self.model.no_sync()
+                if self._is_distributed
+                and micro_step < self.gradient_accumulation_steps - 1
+                else nullcontext()
+            )
+            with sync_context:
+                with torch.amp.autocast("cuda", enabled=self.scaler.is_enabled()):
+                    logits = self.model(input_ids)
+                    loss = F.cross_entropy(
+                        logits.reshape(-1, logits.size(-1)),
+                        targets.reshape(-1),
+                    )
+                self.scaler.scale(loss / self.gradient_accumulation_steps).backward()
             microbatch_losses.append(loss.detach())
         self.scaler.unscale_(self.optimizer)
         torch.nn.utils.clip_grad_norm_(
@@ -89,7 +114,11 @@ class Trainer:
         )
         self.scaler.step(self.optimizer)
         self.scaler.update()
-        return torch.stack(microbatch_losses).mean().item()
+        mean_loss = torch.stack(microbatch_losses).mean()
+        if self._is_distributed:
+            dist.all_reduce(mean_loss)
+            mean_loss = mean_loss / get_world_size()
+        return mean_loss.item()
 
     @torch.no_grad()
     def evaluate(
@@ -111,17 +140,24 @@ class Trainer:
                     targets.reshape(-1),
                 )
                 total_loss += loss.item()
-            return total_loss / num_batches
+            mean_loss = total_loss / num_batches
+            if self._is_distributed:
+                loss_tensor = torch.tensor(mean_loss, device=self.device)
+                dist.all_reduce(loss_tensor)
+                mean_loss = (loss_tensor / get_world_size()).item()
+            return mean_loss
         finally:
             self.model.train(was_training)
 
     def train(self) -> None:
         for step in range(self.config.max_steps):
             loss = self.train_step(step)
-            print(f"Step {step}, Loss: {loss}")
+            if is_main_process():
+                print(f"Step {step}, Loss: {loss}")
             if step % self.config.eval_interval == 0:
                 val_loss = self.evaluate(
                     self.val_dataset,
                     self.config.eval_batches,
                 )
-                print(f"Step {step}, Val Loss: {val_loss}")
+                if is_main_process():
+                    print(f"Step {step}, Val Loss: {val_loss}")
