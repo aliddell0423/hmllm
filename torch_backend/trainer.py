@@ -149,8 +149,12 @@ class Trainer:
         finally:
             self.model.train(was_training)
 
-    def train(self) -> None:
-        for step in range(self.config.max_steps):
+    def train(self, start_step: int = 0) -> None:
+        if not 0 <= start_step <= self.config.max_steps:
+            raise ValueError(
+                "start_step must satisfy 0 <= start_step <= max_steps"
+            )
+        for step in range(start_step, self.config.max_steps):
             loss = self.train_step(step)
             if is_main_process():
                 print(f"Step {step}, Loss: {loss}")
