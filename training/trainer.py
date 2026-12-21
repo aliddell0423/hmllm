@@ -20,6 +20,8 @@ class TrainingConfig:
     max_grad_norm: float = 1.0
     eval_interval: int = 100
     eval_batches: int = 10
+    checkpoint_interval: int = 1000
+    checkpoint_dir: str = "checkpoints"
 
 class Trainer:
     def __init__(

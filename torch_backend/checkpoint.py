@@ -23,15 +23,26 @@ def save_checkpoint(
         "scaler_state_dict": trainer.scaler.state_dict(),
         "next_step": next_step,
     }
-    torch.save(checkpoint, path)
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    temp_path = path.with_suffix(path.suffix + ".tmp")
+
+    torch.save(checkpoint, temp_path)
+    temp_path.replace(path)
 
 
 def load_checkpoint(
     trainer: Trainer,
     path: str | Path,
 ) -> int:
-    checkpoint = torch.load(path, weights_only=False)
-    unwrap_model(trainer.model).load_state_dict(checkpoint["model_state_dict"])
+    model = unwrap_model(trainer.model)
+    checkpoint = torch.load(path, map_location="cpu", weights_only=False)
+
+    if checkpoint["model_config"] != model.config:
+        raise ValueError("Model configuration mismatch")
+
+    model.load_state_dict(checkpoint["model_state_dict"])
     trainer.optimizer.load_state_dict(checkpoint["optimizer_state_dict"])
     trainer.scaler.load_state_dict(checkpoint["scaler_state_dict"])
     return checkpoint["next_step"]
