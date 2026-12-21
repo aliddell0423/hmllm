@@ -9,6 +9,9 @@ Handwritten mini-LLM: numpy autograd reference implementation plus a PyTorch bac
 - torch is NOT in requirements.txt — installed separately:
   `uv pip install "torch==2.16.0+cu132" --index-url https://download.pytorch.org/whl/cu132`
 - GPUs: 2x Quadro RTX 6000 (24 GiB each), visible as `cuda:0`/`cuda:1`
+- WSL2 (mirrored networking via ~/.wslconfig): both GPUs visible,
+  torch 2.16.0+cu132 in `~/nccl-test` venv, NCCL verified working
+  (2-GPU all_reduce passes). Repo reachable at /mnt/c/...
 
 ## Layout
 
