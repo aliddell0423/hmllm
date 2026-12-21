@@ -56,6 +56,7 @@ def run_benchmark(
     batch_size: int,
     use_amp: bool = False,
     accumulation_steps: int = 1,
+    fused_qkv: bool = False,
 ) -> dict[str, float | None]:
     # Re-seed so every configuration gets identical initial weights.
     torch.manual_seed(42)
@@ -65,7 +66,7 @@ def run_benchmark(
     config = replace(training_config, batch_size=batch_size)
 
     # Instantiate a fresh model.
-    model = GPT(model_config)
+    model = GPT(model_config, fused_qkv=fused_qkv)
     # Instantiate a fresh trainer.
     trainer = Trainer(
         model,
@@ -80,9 +81,10 @@ def run_benchmark(
     results = benchmark_training(trainer)
     # Print and return the results.
     amp_label = "amp" if use_amp else "no amp"
+    variant = "fused_qkv" if fused_qkv else "qkv"
     effective_batch = batch_size * accumulation_steps
     print(
-        f"\n=== {device} | microbatch={batch_size} | "
+        f"\n=== {device} | {variant} | microbatch={batch_size} | "
         f"accumulation={accumulation_steps} | "
         f"effective_batch={effective_batch} | {amp_label} ==="
     )
@@ -92,27 +94,21 @@ def run_benchmark(
 
 
 if __name__ == "__main__":
-    # Effective batch size 256 = microbatch_size * accumulation_steps.
-    experiments = [
-        (256, 1),
-        (128, 2),
-        (64, 4),
-        (32, 8),
-        (16, 16),
-    ]
-
-    #run_benchmark("cpu", batch_size=16)
+    # Single experiment: microbatch=128, accumulation=2 (effective batch 256),
+    # seq_len=128, emb_dim=256, layers=6, heads=8, FP16 AMP.
+    # Fused QKV vs. separate Q/K/V projections.
 
     if torch.cuda.is_available():
-        for batch_size, acc_steps in experiments:
+        for fused_qkv in (False, True):
+            variant = "fused_qkv" if fused_qkv else "qkv"
             print(
-                f"Running benchmark for cuda:0 "
-                f"microbatch={batch_size} "
-                f"accumulation_steps={acc_steps} with amp"
+                f"Running benchmark for cuda:0 {variant} "
+                f"microbatch=128 accumulation_steps=2 with amp"
             )
             run_benchmark(
                 "cuda:0",
-                batch_size=batch_size,
-                accumulation_steps=acc_steps,
+                batch_size=128,
+                accumulation_steps=2,
                 use_amp=True,
+                fused_qkv=fused_qkv,
             )

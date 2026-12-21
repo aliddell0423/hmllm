@@ -38,3 +38,11 @@ Handwritten mini-LLM: numpy autograd reference implementation plus a PyTorch bac
   throughput (174.6k vs 180.0k tokens/s) at ~50% the memory (3.7 vs 7.2 GiB).
 - Throughput collapses below microbatch=64: 32x8 -> 91.8k, 16x16 -> 46.7k
   tokens/s (kernel-launch overhead dominates tiny microbatches).
+
+## Fused QKV attention (microbatch=128, acc=2, effective 256, AMP, cuda:0)
+
+- `GPT(fused_qkv=True)` / `TransformerBlock(fused_qkv=True)` swaps
+  Q/K/V projections for a single fused `qkv` Linear.
+- Gain is marginal: ~+3-4.5% tokens/s (178k vs 170-173k) and ~96 MiB less
+  peak memory — fewer GEMM launches, but the model is too small for
+  fused-QKV to matter much.

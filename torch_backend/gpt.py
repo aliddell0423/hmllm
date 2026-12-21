@@ -15,6 +15,7 @@ class GPT(nn.Module):
     def __init__(
         self,
         config: GPTConfig,
+        fused_qkv: bool = False,
     ) -> None:
         super().__init__()
         self.config = config
@@ -25,6 +26,7 @@ class GPT(nn.Module):
                 config.embedding_dim,
                 config.num_heads,
                 config.expansion_factor,
+                fused_qkv=fused_qkv,
             )
             for _ in range(config.num_layers)
         ])
