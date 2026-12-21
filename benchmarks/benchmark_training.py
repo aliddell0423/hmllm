@@ -1,6 +1,7 @@
 import time
 
 import torch
+import torch.distributed as dist
 
 from torch_backend.trainer import Trainer
 
@@ -44,10 +45,12 @@ def benchmark_training(
     # 8. Calculate throughput metrics.
     steps_per_second = num_steps / total_time
     time_per_step = total_time / num_steps
+    world_size = dist.get_world_size() if dist.is_initialized() else 1
     tokens_per_step = (
         trainer.config.batch_size
         * trainer.gradient_accumulation_steps
         * trainer.config.sequence_length
+        * world_size
     )
     tokens_per_second = num_steps * tokens_per_step / total_time
 
