@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 from numpy.typing import NDArray
 
-IntArray = NDArray[np.int16]
+IntArray = NDArray[np.int64]
 
 
 class MemmapLanguageModelDataset:
@@ -12,7 +12,11 @@ class MemmapLanguageModelDataset:
         path: str | Path,
         sequence_length: int,
     ) -> None:
-        self._data = np.fromfile(path, dtype=np.int16)
+        if sequence_length <= 0:
+            raise ValueError("sequence_length must be positive")
+        self._data = np.memmap(path, dtype=np.uint16, mode="r")
+        if self._data.size <= sequence_length:
+            raise ValueError("corpus must contain at least sequence_length + 1 tokens")
         self.sequence_length = sequence_length
 
     @property
@@ -20,14 +24,16 @@ class MemmapLanguageModelDataset:
         return self._data.size
 
     def __len__(self) -> int:
-        return self._data.size // self.sequence_length
+        return self.num_tokens - self.sequence_length
 
     def __getitem__(
         self,
         index: int,
     ) -> tuple[IntArray, IntArray]:
-        start = index * self.sequence_length
+        if not 0 <= index < len(self):
+            raise IndexError(f"index {index} out of range for dataset of length {len(self)}")
+        start = index
         end = start + self.sequence_length
-        input_ids = np.memmap(self._data, dtype=np.int16, mode="r", offset=start, shape=(self.sequence_length,))
-        target_ids = np.memmap(self._data, dtype=np.int16, mode="r", offset=start + 1, shape=(self.sequence_length,))
+        input_ids = self._data[start:end].astype(np.int64)
+        target_ids = self._data[start + 1:end + 1].astype(np.int64)
         return input_ids, target_ids

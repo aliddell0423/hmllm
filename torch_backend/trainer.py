@@ -1,3 +1,6 @@
+import math
+import time
+from collections.abc import Callable
 from pathlib import Path
 
 import torch
@@ -93,6 +96,7 @@ class Trainer:
         )
         for group in self.optimizer.param_groups:
             group["lr"] = lr
+        self.last_lr = lr
         self.optimizer.zero_grad()
         microbatch_losses = []
         for micro_step in range(self.gradient_accumulation_steps):
@@ -113,10 +117,11 @@ class Trainer:
                 self.scaler.scale(loss / self.gradient_accumulation_steps).backward()
             microbatch_losses.append(loss.detach())
         self.scaler.unscale_(self.optimizer)
-        torch.nn.utils.clip_grad_norm_(
+        grad_norm = torch.nn.utils.clip_grad_norm_(
             self.model.parameters(),
             self.config.max_grad_norm,
         )
+        self.last_grad_norm = grad_norm.item()
         self.scaler.step(self.optimizer)
         self.scaler.update()
         mean_loss = torch.stack(microbatch_losses).mean()
@@ -154,22 +159,47 @@ class Trainer:
         finally:
             self.model.train(was_training)
 
-    def train(self, start_step: int = 0) -> None:
+    @property
+    def tokens_per_step(self) -> int:
+        return (
+            self.config.batch_size
+            * self.config.sequence_length
+            * self.gradient_accumulation_steps
+            * get_world_size()
+        )
+
+    def train(
+        self,
+        start_step: int = 0,
+        on_eval: Callable[[int], None] | None = None,
+    ) -> None:
         if not 0 <= start_step <= self.config.max_steps:
             raise ValueError(
                 "start_step must satisfy 0 <= start_step <= max_steps"
             )
         for step in range(start_step, self.config.max_steps):
+            start_time = time.perf_counter()
             loss = self.train_step(step)
+            elapsed = time.perf_counter() - start_time
             if is_main_process():
-                print(f"Step {step}, Loss: {loss}")
+                print(
+                    f"Step {step}, Loss: {loss:.4f}, PPL: {math.exp(loss):.2f}, "
+                    f"LR: {self.last_lr:.2e}, Grad Norm: {self.last_grad_norm:.3f}, "
+                    f"Tokens/sec: {self.tokens_per_step / elapsed:,.0f}, "
+                    f"Tokens: {(step + 1) * self.tokens_per_step:,}"
+                )
             if step % self.config.eval_interval == 0:
                 val_loss = self.evaluate(
                     self.val_dataset,
                     self.config.eval_batches,
                 )
                 if is_main_process():
-                    print(f"Step {step}, Val Loss: {val_loss}")
+                    print(
+                        f"Step {step}, Val Loss: {val_loss:.4f}, "
+                        f"Val PPL: {math.exp(val_loss):.2f}"
+                    )
+                if on_eval is not None:
+                    on_eval(step)
             next_step = step + 1
             if (
                 next_step % self.config.checkpoint_interval == 0

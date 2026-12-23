@@ -11,8 +11,12 @@ def tokenize_corpus(
     tokenizer: FastBPETokenizer,
     output_path: str | Path,
 ) -> int:
-    encoded = [tokenizer.encode(text) for text in texts]
-    encoded.append([tokenizer.eos_token_id])
-    array = np.asarray(encoded, dtype=np.int16)
-    np.ndarray.tofile(array, output_path)
-    return len(encoded)
+    total_tokens = 0
+    with open(output_path, "wb") as f:
+        for text in texts:
+            encoded = tokenizer.encode(text)
+            encoded.append(tokenizer.eos_token_id)
+            array = np.asarray(encoded, dtype=np.uint16)
+            array.tofile(f)
+            total_tokens += array.size
+    return total_tokens

@@ -1,0 +1,10 @@
+{
+  "vocab_size": 4096,
+  "eos_token_id": 5,
+  "dtype": "uint16",
+  "tokenizer_path": "data/tinystories/tokenizer_tinystories_4096.json",
+  "train_path": "data/tinystories/train.bin",
+  "validation_path": "data/tinystories/validation.bin",
+  "train_tokens": 485981055,
+  "validation_tokens": 4884908
+}

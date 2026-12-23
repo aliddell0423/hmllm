@@ -5,3 +5,4 @@ checkpoints/
 data/tokenizer_*.pkl
 data/tokenizer_*.json
 data/token_ids_*.npy
+*.bin
