@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import torch
 import torch.distributed as dist
 from torch import nn, Tensor
@@ -5,6 +7,7 @@ from torch.nn import functional as F
 from torch.nn.parallel import DistributedDataParallel as DDP
 from contextlib import nullcontext
 
+from torch_backend.checkpoint import save_checkpoint
 from torch_backend.gpt import GPT
 from training.trainer import TrainingConfig
 from data_tools.dataset import LanguageModelDataset, get_batch
@@ -51,6 +54,8 @@ class Trainer:
             )
         if config.learning_rate <= 0:
             raise ValueError("learning_rate must be positive")
+        if config.checkpoint_interval <= 0:
+            raise ValueError("checkpoint_interval must be positive")
 
         self._is_distributed = is_distributed()
         if self._is_distributed and not dist.is_initialized():
@@ -165,3 +170,15 @@ class Trainer:
                 )
                 if is_main_process():
                     print(f"Step {step}, Val Loss: {val_loss}")
+            next_step = step + 1
+            if (
+                next_step % self.config.checkpoint_interval == 0
+                or next_step == self.config.max_steps
+            ):
+                path = (
+                    Path(self.config.checkpoint_dir)
+                    / f"checkpoint_step_{next_step}.pt"
+                )
+                save_checkpoint(self, path, next_step)
+                if is_main_process():
+                    print(f"Saved checkpoint: {path}")

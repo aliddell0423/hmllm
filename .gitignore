@@ -1,3 +1,7 @@
 .pytest_cache/
 .venv/
 __pycache__/
+checkpoints/
+data/tokenizer_*.pkl
+data/tokenizer_*.json
+data/token_ids_*.npy

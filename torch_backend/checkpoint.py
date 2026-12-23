@@ -1,10 +1,13 @@
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import torch
 import torch.nn as nn
 
 from torch_backend.distributed import is_main_process
-from torch_backend.trainer import Trainer
+
+if TYPE_CHECKING:
+    from torch_backend.trainer import Trainer
 
 
 def save_checkpoint(
